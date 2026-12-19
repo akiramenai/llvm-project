@@ -40,6 +40,7 @@
 #include "mlir/Interfaces/ValueBoundsOpInterface.h"
 #include "mlir/Interfaces/VectorInterfaces.h"
 #include "mlir/Support/LLVM.h"
+#include "mlir/Transforms/CSE.h"
 #include "mlir/Transforms/InliningUtils.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/Repeated.h"
@@ -547,6 +548,19 @@ struct BitmaskEnumStorage : public AttributeStorage {
 //===----------------------------------------------------------------------===//
 
 namespace {
+/// This class defines the interface for handling CSE with vector dialect
+/// operations.
+struct VectorCSEInterface : public DialectCSEInterface {
+  using DialectCSEInterface::DialectCSEInterface;
+
+  bool canReuseSubexpressionsFromAbove(Region *region) const final {
+    // Operations enclosed by a masking region (such as `vector.mask`) are
+    // predicated by the enclosing mask, so they do not have the same execution
+    // semantics as unmasked operations above the region.
+    return !isa<MaskingOpInterface>(region->getParentOp());
+  }
+};
+
 /// This class defines the interface for handling inlining with vector dialect
 /// operations.
 struct VectorInlinerInterface : public DialectInlinerInterface {
@@ -560,7 +574,7 @@ struct VectorInlinerInterface : public DialectInlinerInterface {
 } // namespace
 
 void VectorDialect::initialize() {
-  addInterfaces<VectorInlinerInterface>();
+  addInterfaces<VectorCSEInterface, VectorInlinerInterface>();
 
   declarePromisedInterfaces<memref::IndexedAccessOpInterface, LoadOp, StoreOp,
                             MaskedLoadOp, MaskedStoreOp, ExpandLoadOp,

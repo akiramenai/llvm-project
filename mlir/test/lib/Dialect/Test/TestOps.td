@@ -3912,6 +3912,17 @@ def TestCSEOfSingleBlockOp : TEST_Op<"cse_of_single_block_op",
   }];
 }
 
+def TestIsolatedCSERegionsOp : TEST_Op<"isolated_cse_regions",
+    [SingleBlockImplicitTerminator<"RegionYieldOp">, Pure]> {
+  let results = (outs Variadic<AnyType>:$outputs);
+  let regions = (region SizedRegion<1>:$isolatedRegion,
+                        SizedRegion<1>:$sharedRegion);
+  let assemblyFormat = [{
+    attr-dict-with-keyword $isolatedRegion $sharedRegion
+    (`:` type($outputs)^)?
+  }];
+}
+
 //===----------------------------------------------------------------------===//
 // Test Ops to upgrade base on the dialect versions
 //===----------------------------------------------------------------------===//

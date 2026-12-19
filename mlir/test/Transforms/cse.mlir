@@ -801,3 +801,33 @@ func.func @overlapping_reads_across_disjoint_write() -> (i32, i32, i32, i32, i32
   // CHECK: return %[[A]], %[[B]], %[[A]], %[[A2]], %[[SUM]]
   return %a, %b1, %a1, %a2, %sum : i32, i32, i32, i32, i32
 }
+
+// -----
+
+// Check that DialectCSEInterface::canReuseSubexpressionsFromAbove prevents
+// reusing outer dominating subexpressions in regions that opt out, while still
+// deduplicating within that region and allowing reuse in sibling regions.
+// CHECK-LABEL: func @cse_dialect_interface_region_isolation(
+//  CHECK-SAME:     %[[A:.*]]: i32, %[[B:.*]]: i32)
+func.func @cse_dialect_interface_region_isolation(%a: i32, %b: i32) -> (i32, i32, i32) {
+  // CHECK: %[[OUTER:.*]] = arith.addi %[[A]], %[[B]] : i32
+  %outer = arith.addi %a, %b : i32
+  // CHECK-NEXT: %[[RES:.*]]:2 = test.isolated_cse_regions {
+  // CHECK-NEXT:   %[[INNER:.*]] = arith.addi %[[A]], %[[B]] : i32
+  // CHECK-NEXT:   %[[DBL:.*]] = arith.muli %[[INNER]], %[[INNER]] : i32
+  // CHECK-NEXT:   test.region_yield %[[DBL]] : i32
+  // CHECK-NEXT: } {
+  // CHECK-NEXT:   test.region_yield %[[OUTER]] : i32
+  // CHECK-NEXT: } : i32, i32
+  %res:2 = test.isolated_cse_regions {
+    %inner0 = arith.addi %a, %b : i32
+    %inner1 = arith.addi %a, %b : i32
+    %dbl = arith.muli %inner0, %inner1 : i32
+    test.region_yield %dbl : i32
+  } {
+    %shared = arith.addi %a, %b : i32
+    test.region_yield %shared : i32
+  } : i32, i32
+  // CHECK-NEXT: return %[[OUTER]], %[[RES]]#0, %[[RES]]#1 : i32, i32, i32
+  return %outer, %res#0, %res#1 : i32, i32, i32
+}

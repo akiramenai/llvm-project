@@ -53,7 +53,8 @@ namespace {
 class CSEDriver {
 public:
   CSEDriver(RewriterBase &rewriter, DominanceInfo *domInfo)
-      : rewriter(rewriter), domInfo(domInfo) {}
+      : rewriter(rewriter), domInfo(domInfo),
+        interfaces(rewriter.getContext()) {}
 
   /// Simplify all operations within the given op.
   void simplify(Operation *op, bool *changed = nullptr);
@@ -119,6 +120,9 @@ private:
   RewriterBase &rewriter;
 
   DominanceInfo *domInfo = nullptr;
+
+  /// Dialect interfaces that customize CSE region behavior.
+  DialectInterfaceCollection<DialectCSEInterface> interfaces;
 
   // Various statistics.
   int64_t numCSE = 0;
@@ -310,9 +314,19 @@ void CSEDriver::simplifyBlock(ScopedMapTy &knownValues, Block *bb,
         for (auto &region : op.getRegions())
           simplifyRegion(nestedKnownValues, region);
       } else {
-        // Otherwise, process nested regions normally.
-        for (auto &region : op.getRegions())
-          simplifyRegion(knownValues, region);
+        // Otherwise, process nested regions normally unless the dialect
+        // indicates that a region alters nested operation semantics and cannot
+        // reuse subexpressions from enclosing regions.
+        const DialectCSEInterface *interface = interfaces.getInterfaceFor(&op);
+        for (auto &region : op.getRegions()) {
+          if (interface &&
+              !interface->canReuseSubexpressionsFromAbove(&region)) {
+            ScopedMapTy nestedKnownValues;
+            simplifyRegion(nestedKnownValues, region);
+          } else {
+            simplifyRegion(knownValues, region);
+          }
+        }
       }
     }
 

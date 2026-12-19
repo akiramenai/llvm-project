@@ -13,6 +13,7 @@
 #ifndef MLIR_TRANSFORMS_CSE_H_
 #define MLIR_TRANSFORMS_CSE_H_
 
+#include "mlir/IR/DialectInterface.h"
 #include <cstdint>
 
 namespace mlir {
@@ -44,5 +45,7 @@ void eliminateCommonSubExpressions(RewriterBase &rewriter,
                                    bool *changed = nullptr);
 
 } // namespace mlir
+
+#include "mlir/Transforms/DialectCSEInterface.h.inc"
 
 #endif // MLIR_TRANSFORMS_CSE_H_
